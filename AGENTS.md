@@ -44,9 +44,11 @@ SDK for the ThinQ Connect API. [DESIGN.md](DESIGN.md#lgs-sdk) says why.
   2. [LG's ThinQ Connect documentation](https://smartsolution.developer.lge.com/en/apiManage/thinq_connect):
      what a property means, and the values it takes.
   3. A profile or a state that a real appliance returned.
+  4. [LG's Python SDK](https://github.com/thinq-connect/pythinqconnect), for
+     what LG's error codes mean: the others do not say.
 
-  Anything else is a lead to confirm against one of the three.
-- **Never ship a guess.** List what none of the three states in
+  Anything else is a lead to confirm against one of these.
+- **Never ship a guess.** List what none of them states in
   [UNSUPPORTED.md](UNSUPPORTED.md). List nothing there that is known: not what
   was tested, nor what the package has not built yet.
 - **Read what one appliance supports from its profile.** Modes, fan speeds and
@@ -61,10 +63,14 @@ The SDK does these, so handle each where the package calls it:
 | The SDK | So the package |
 | --- | --- |
 | Resolves a failed request with an `errorCode`, and never rejects | Throws a `ThinqError` for a reply that has one |
-| Reports status 500 when no reply came at all | Does not describe a 500 as LG's own answer |
+| Reports status 500 when no reply came at all | Tells it by the `errorCode` the SDK writes, and throws a `ThinqConnectionError` |
+| Resolves a reply that is not LG's, such as a proxy's web page with status 200, without a `body` | Reads every reply through `requestObject`, a command's as well |
+| Throws a `TypeError` for a profile or a state whose parts have another shape | Throws a `ThinqError` with status 502, and does not keep the profile |
 | Throws a bare `Error` for a mode or a fan speed outside the profile, and for a country it does not know | Throws its own error, naming the values allowed |
-| Sends a number set through `doAttributeCommand` or `doMultiAttributeCommand`, such as a target humidity, without checking its range | Checks it against the profile's `min`, `max` and `step` first |
-| Returns `null` from `getStatus` both for a property the appliance lacks and for one it did not report | Tells the two apart by the profile |
+| Sends a number set through `doAttributeCommand` or `doMultiAttributeCommand`, such as a target humidity, without checking its range | Checks it against the profile's `min`, `max`, `step` and `except` first |
+| Returns `null` from `getStatus` both for a property the appliance lacks and for one it did not report | Reads both as `null`, and says in `getCapabilities` what the appliance takes |
+| Throws a `TypeError` from `getStatus` for a property the profile leaves out of a resource it has, such as a temperature in Celsius | Looks the property up in `profiles.propertyMap` first |
+| Keeps the state on the appliance's instance | Builds a new instance for each call |
 | Resolves `asyncConnectMqtt` when the connection fails, and logs the reason to the console | Reads the client's `state` after connecting |
 
 ## Layers
@@ -81,7 +87,7 @@ that goes in it, and give each the same layers:
 | Any other file, such as `client.ts` | Which SDK call to make, in what order, through which `protocol/` function | An SDK property name or value |
 
 - **Describe a capability in the vocabulary of the control it limits**:
-  `fanSpeeds: FanSpeed[]`, not the profile's entry.
+  `jobModes: AirConditionerJobMode[]`, not the profile's entry.
 - **Pass a value of LG's through a model only when what it stands for is not
   known**, and list it in [UNSUPPORTED.md](UNSUPPORTED.md).
 - **Keep a table of names or values in its folder's `protocol/tables.ts`**, and
@@ -134,7 +140,7 @@ that goes in it, and give each the same layers:
   off alone is a boolean.
 - **Prefix an export with `Thinq` when its bare name is a word the caller's own
   code would also use**: `ThinqError`. Leave a name that is already specific
-  bare: `FanSpeed`. Write `Thinq` in code and `ThinQ` in prose.
+  bare: `ApplianceType`. Write `Thinq` in code and `ThinQ` in prose.
 - **A function is its verb plus the bare noun**: `getAppliances`, not
   `getThinqAppliances`. Its argument and return types already say `Thinq`.
 - **An export for one kind of appliance puts that kind in front**:
@@ -149,13 +155,13 @@ that goes in it, and give each the same layers:
   | `build` | A control into the SDK properties to write |
 
 - **A constant holding several values is plural**, and a list of a type's
-  values takes the type's name: `FAN_SPEEDS` for `FanSpeed`.
+  values takes the type's name: `APPLIANCE_TYPES` for `ApplianceType`.
 - **An options type is its function's or class's name plus `Options`**:
-  `GetAppliancesOptions`.
+  `AirConditionerClientOptions`.
 - **A name carrying a unit spells it after `In`**. Milliseconds abbreviates to
-  `Ms`, degrees Celsius to `C`, parts per million to `Ppm` and micrograms per
-  cubic metre to `UgPerM3`: `timeoutInMs`, `targetTemperatureInC`,
-  `pm25InUgPerM3`, `humidityInPercent`.
+  `Ms` and degrees Celsius to `C`: `timeoutInMs`, `targetTemperatureInC`,
+  `humidityInPercent`. A reading whose unit LG does not document carries none,
+  and is listed in [UNSUPPORTED.md](UNSUPPORTED.md): `pm25`.
 
 ## Version the package with semver
 
