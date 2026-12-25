@@ -1,0 +1,58 @@
+{
+  "name": "lg-thinq-control",
+  "version": "0.0.0",
+  "description": "Unofficial, typed Node.js and TypeScript client for controlling LG ThinQ appliances, built on LG's official ThinQ Connect SDK.",
+  "keywords": [
+    "lg",
+    "thinq",
+    "lg-thinq",
+    "thinq-connect",
+    "air-conditioner",
+    "dehumidifier",
+    "home-automation",
+    "smart-home",
+    "nodejs",
+    "typescript"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/cheziyi/lg-thinq-control#readme",
+  "bugs": "https://github.com/cheziyi/lg-thinq-control/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cheziyi/lg-thinq-control.git"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/__tests__",
+    "DESIGN.md",
+    "UNSUPPORTED.md"
+  ],
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "pnpm typecheck && vitest run",
+    "check": "biome check",
+    "fix": "biome check --write"
+  },
+  "dependencies": {
+    "thinqconnect": "0.9.10-beta"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@tsconfig/node22": "^22.0.6",
+    "@types/node": "^22.20.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "lefthook": "^2.2.1",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@11.5.0",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,67 @@
+# Design
+
+## LG's SDK
+
+The package reaches LG through
+[`thinqconnect`](https://www.npmjs.com/package/thinqconnect), the SDK LG
+publishes for its ThinQ Connect API, and adds the types and the checks the SDK
+leaves out.
+
+- A caller signs in with a personal access token that LG issues, so the
+  package handles no password.
+- The SDK holds the routes, the API key, the regions, the MQTT certificate and
+  the properties of each kind of appliance, and LG changes them there.
+- The SDK alone is hard to call safely: `getStatus("targetHumidity")` returns
+  `unknown`, a property is a string the compiler does not check, and a failed
+  request resolves like one that worked.
+
+Rejected: calling the ThinQ Connect API directly.
+
+- The package would repeat the SDK's certificate request, MQTT connection and
+  appliance profiles, and follow each change LG makes to them.
+
+Rejected: the cloud that the LG ThinQ app signs in to.
+
+- It takes the account's password and keys that LG does not publish, and LG's
+  SDK warns that clients of it may stop working without notice.
+
+## The SDK's version
+
+`package.json` pins `thinqconnect` to one exact version.
+
+- Every release so far is a beta, and a caret range on one installs the next
+  beta without a change here.
+- The package depends on how the SDK fails, which its types do not show:
+  [AGENTS.md](AGENTS.md#wrapping-the-sdk) lists each case. Read the SDK's
+  release notes and check that list before raising the version.
+
+## The native MQTT library
+
+`pnpm-workspace.yaml` denies `aws-crt`, a dependency of the SDK, its install
+script.
+
+- The script compiles the library only where `aws-crt` ships no binary for the
+  platform. It ships one for macOS and Linux on x64 and arm64, and for Windows
+  on x64.
+
+## Exports
+
+`src/index.ts` names each export.
+
+Rejected: `export *` from every module, which would export each `protocol/`
+function and table.
+
+- Every rename inside the package would then be a breaking change.
+
+Rejected: exporting the SDK's own classes beside the package's.
+
+- A new version of the SDK that renamed one would then break callers.
+
+## Node version
+
+`engines` in `package.json` accepts Node 22 and later: the oldest release
+line Node still maintains, and the oldest the tests run on.
+
+Not built: Node 16 to 20, which the SDK accepts. Those lines are past their
+end of life, and the test runner needs Node 22.12, so nothing would check that
+a release works on them.

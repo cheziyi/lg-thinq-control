@@ -1,0 +1,4 @@
+allowBuilds:
+  # It ships a binary for each platform CI runs on, and its script only compiles a missing one.
+  aws-crt: false
+  lefthook: true
