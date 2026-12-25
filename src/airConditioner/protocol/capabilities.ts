@@ -51,17 +51,17 @@ function parseTargetTemperatureRanges(
   const ranges: AirConditionerCapabilities["targetTemperatureRanges"] = {};
   // A mode the air conditioner only reports, and is never written, still
   // takes a temperature.
-  for (const jobMode of parseReadableNames(
-    device,
-    PROPERTIES.jobMode,
-    JOB_MODES,
-  )) {
+  for (const jobMode of [
+    ...parseReadableNames(device, PROPERTIES.jobMode, JOB_MODES),
+    ...parseWritableNames(device, PROPERTIES.jobMode, JOB_MODES),
+  ]) {
     const range = parseTargetTemperatureRange(device, jobMode);
     if (range !== null) {
       ranges[jobMode] = {
         minInC: range.min,
         maxInC: range.max,
         stepInC: range.step,
+        exceptInC: range.except,
       };
     }
   }

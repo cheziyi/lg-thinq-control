@@ -8,6 +8,7 @@ import type { DehumidifierControl, DehumidifierState } from "./models/state.js";
 import { parseDehumidifierCapabilities } from "./protocol/capabilities.js";
 import {
   buildDehumidifierCommands,
+  buildDehumidifierPowerOff,
   parseDehumidifierState,
 } from "./protocol/state.js";
 
@@ -44,13 +45,20 @@ export class DehumidifierClient {
 
   /** Changes part of the state, with one request for each field: `powerOn: true`
    * first and `powerOn: false` last. When LG refuses one, those before it have
-   * been applied and those after it are not sent. It rejects with an `Error`,
-   * and changes nothing, for a field or a value `getCapabilities` says the model
-   * does not take. */
-  async setState(control: DehumidifierControl): Promise<void> {
-    const device = await this.link.getDevice();
-    checkControl(parseDehumidifierCapabilities(device), control);
-    await this.link.send(device, buildDehumidifierCommands(control));
+   * been applied and those after it are not sent, but for `powerOn: false`,
+   * which always is. It rejects with an `Error`, and changes nothing, for a field
+   * or a value `getCapabilities` says the model does not take. A call waits for
+   * the client's earlier ones to settle. */
+  setState(control: DehumidifierControl): Promise<void> {
+    return this.link.enqueue(async () => {
+      const device = await this.link.getDevice();
+      checkControl(parseDehumidifierCapabilities(device), control);
+      await this.link.send(
+        device,
+        buildDehumidifierCommands(control),
+        buildDehumidifierPowerOff(control),
+      );
+    });
   }
 }
 
@@ -69,6 +77,7 @@ function checkControl(
       min: range.minInPercent,
       max: range.maxInPercent,
       step: range.stepInPercent,
+      except: range.exceptInPercent,
     },
   );
 }

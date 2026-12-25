@@ -29,7 +29,7 @@ export const AIR_CONDITIONER_WIND_STRENGTHS = [
 export type AirConditionerWindStrength =
   (typeof AIR_CONDITIONER_WIND_STRENGTHS)[number];
 
-export const TOTAL_POLLUTION_LEVELS = [
+export const AIR_CONDITIONER_TOTAL_POLLUTION_LEVELS = [
   "invalid",
   "good",
   "normal",
@@ -37,7 +37,8 @@ export const TOTAL_POLLUTION_LEVELS = [
   "veryBad",
 ] as const;
 
-export type TotalPollutionLevel = (typeof TOTAL_POLLUTION_LEVELS)[number];
+export type AirConditionerTotalPollutionLevel =
+  (typeof AIR_CONDITIONER_TOTAL_POLLUTION_LEVELS)[number];
 
 /** What `setState` takes. */
 interface AirConditionerSettings {
@@ -71,6 +72,6 @@ export type AirConditionerState = {
   pm25: number | null;
   /** LG does not document the unit: see UNSUPPORTED.md. */
   pm10: number | null;
-  totalPollutionLevel: TotalPollutionLevel | null;
+  totalPollutionLevel: AirConditionerTotalPollutionLevel | null;
   filterRemainInPercent: number | null;
 };

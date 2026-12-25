@@ -39,14 +39,14 @@ export function parseDehumidifierState(
   };
 }
 
-/** One command for each field, in the order to send them. */
+/** One command for each field, in the order to send them, but the one that
+ * switches off. */
 export function buildDehumidifierCommands(
   control: DehumidifierControl,
 ): Command[] {
   const commands: Command[] = [];
-  const { powerOn } = control;
-  if (powerOn === true) {
-    commands.push(buildPower(powerOn));
+  if (control.powerOn === true) {
+    commands.push(buildPower(true));
   }
   if (control.jobMode !== undefined) {
     commands.push({ [PROPERTIES.jobMode]: JOB_MODES[control.jobMode] });
@@ -61,11 +61,15 @@ export function buildDehumidifierCommands(
       [PROPERTIES.windStrength]: WIND_STRENGTHS[control.windStrength],
     });
   }
-  // Last, because LG refuses commands to a dehumidifier that is off.
-  if (powerOn === false) {
-    commands.push(buildPower(powerOn));
-  }
   return commands;
+}
+
+/** The command that switches off, to send last: LG refuses most others to
+ * a dehumidifier that is off. `null` for a control that does not. */
+export function buildDehumidifierPowerOff(
+  control: DehumidifierControl,
+): Command | null {
+  return control.powerOn === false ? buildPower(false) : null;
 }
 
 function buildPower(powerOn: boolean): Command {

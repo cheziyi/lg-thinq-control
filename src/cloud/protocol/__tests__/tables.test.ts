@@ -40,7 +40,8 @@ describe("the cloud tables", () => {
         waterPurifier: "DEVICE_WATER_PURIFIER",
         wineCellar: "DEVICE_WINE_CELLAR",
       },
-      NO_REPLY_ERROR_CODE: "Unknown Error Code",
+      NO_REPLY_ERROR_MESSAGE: "Unexpected Error",
+      NO_LG_ERROR_CODE: "Unknown Error Code",
       REPLY_WITHOUT_ERROR_CODE: "unknown error code",
     });
     expect(Object.keys(tables.DEVICE_TYPES)).toEqual([...APPLIANCE_TYPES]);

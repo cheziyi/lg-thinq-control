@@ -110,6 +110,8 @@ export interface WritableRange {
   min: number;
   max: number;
   step: number;
+  /** Values between `min` and `max` that the appliance does not take. */
+  except: number[];
 }
 
 export function parseWritableRange(
@@ -117,13 +119,20 @@ export function parseWritableRange(
   property: string,
 ): WritableRange | null {
   const range = device.profiles.propertyMap[property]?.w;
-  if (typeof range !== "object" || Array.isArray(range)) {
+  if (typeof range !== "object" || range === null || Array.isArray(range)) {
     return null;
   }
-  const { min, max, step = 1 } = range;
+  const { min, max, step = 1, except } = range;
   return typeof min === "number" &&
     typeof max === "number" &&
     typeof step === "number"
-    ? { min, max, step }
+    ? {
+        min,
+        max,
+        step,
+        except: Array.isArray(except)
+          ? except.filter((value) => typeof value === "number")
+          : [],
+      }
     : null;
 }

@@ -3,26 +3,34 @@ import { DEVICE_TYPES } from "./tables.js";
 import { decodeValue } from "./values.js";
 
 interface DeviceListItem {
-  deviceId: string;
-  deviceInfo: { deviceType: string; modelName: string; alias: string };
+  deviceId?: unknown;
+  deviceInfo?: {
+    deviceType?: unknown;
+    modelName?: unknown;
+    alias?: unknown;
+  } | null;
 }
 
-/** `null` for a body that is not a list of devices. */
+/** The appliances of a list, without any that has no `deviceId`: no call can
+ * name one. `null` for a body that is not a list. */
 export function parseAppliances(body: unknown): ThinqAppliance[] | null {
-  if (!Array.isArray(body) || !body.every(isDeviceListItem)) {
+  if (!Array.isArray(body)) {
     return null;
   }
-  return body.map(({ deviceId, deviceInfo }) => ({
-    deviceId,
-    deviceType: decodeValue(DEVICE_TYPES, deviceInfo.deviceType),
-    modelName: deviceInfo.modelName,
-    alias: deviceInfo.alias,
-  }));
+  return body.flatMap((item: DeviceListItem | null) =>
+    typeof item?.deviceId === "string"
+      ? [
+          {
+            deviceId: item.deviceId,
+            deviceType: decodeValue(DEVICE_TYPES, item.deviceInfo?.deviceType),
+            modelName: parseText(item.deviceInfo?.modelName),
+            alias: parseText(item.deviceInfo?.alias),
+          },
+        ]
+      : [],
+  );
 }
 
-function isDeviceListItem(item: unknown): item is DeviceListItem {
-  const { deviceId, deviceInfo } = (item ?? {}) as Partial<DeviceListItem>;
-  return (
-    typeof deviceId === "string" && typeof deviceInfo?.deviceType === "string"
-  );
+function parseText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
 }

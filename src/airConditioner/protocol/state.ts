@@ -60,16 +60,16 @@ export function parseAirConditionerState(
   };
 }
 
-/** One command for each field, in the order to send them. `jobMode` is the one
+/** One command for each field, in the order to send them, but the one that
+ * switches off. `jobMode` is the one
  * the air conditioner will be in when it takes the target temperature. */
 export function buildAirConditionerCommands(
   control: AirConditionerControl,
   jobMode: AirConditionerJobMode | null,
 ): Command[] {
   const commands: Command[] = [];
-  const { powerOn } = control;
-  if (powerOn === true) {
-    commands.push(buildPower(powerOn));
+  if (control.powerOn === true) {
+    commands.push(buildPower(true));
   }
   if (control.jobMode !== undefined) {
     commands.push({ [PROPERTIES.jobMode]: JOB_MODES[control.jobMode] });
@@ -109,11 +109,15 @@ export function buildAirConditionerCommands(
       ),
     });
   }
-  // Last, because LG refuses commands to an air conditioner that is off.
-  if (powerOn === false) {
-    commands.push(buildPower(powerOn));
-  }
   return commands;
+}
+
+/** The command that switches off, to send last: LG refuses most others to
+ * an air conditioner that is off. `null` for a control that does not. */
+export function buildAirConditionerPowerOff(
+  control: AirConditionerControl,
+): Command | null {
+  return control.powerOn === false ? buildPower(false) : null;
 }
 
 function buildPower(powerOn: boolean): Command {

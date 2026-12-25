@@ -41,7 +41,9 @@ export interface ThinqAppliance {
   deviceId: string;
   /** `null` for a type LG added after this version of the package. */
   deviceType: ApplianceType | null;
-  modelName: string;
-  /** The name the user gave the appliance in the LG ThinQ app. */
-  alias: string;
+  /** `null` when LG gives none. */
+  modelName: string | null;
+  /** The name the user gave the appliance in the LG ThinQ app, or `null` when
+   * LG gives none. */
+  alias: string | null;
 }

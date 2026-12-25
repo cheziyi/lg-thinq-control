@@ -1,7 +1,7 @@
 import type {
   AirConditionerJobMode,
+  AirConditionerTotalPollutionLevel,
   AirConditionerWindStrength,
-  TotalPollutionLevel,
 } from "../models/state.js";
 
 export const AIR_CONDITIONER_PROPERTIES = {
@@ -69,7 +69,10 @@ export const WIND_STRENGTHS: Record<AirConditionerWindStrength, string> = {
   auto: "AUTO",
 };
 
-export const POLLUTION_LEVELS: Record<TotalPollutionLevel, string> = {
+export const POLLUTION_LEVELS: Record<
+  AirConditionerTotalPollutionLevel,
+  string
+> = {
   invalid: "INVALID",
   good: "GOOD",
   normal: "NORMAL",

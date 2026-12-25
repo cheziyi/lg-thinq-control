@@ -36,12 +36,19 @@ export function checkInRange(
   if (range === null) {
     throw new Error(`The appliance takes no ${field}`);
   }
-  const { min, max, step } = range;
+  const { min, max, step, except } = range;
   if (
-    !(value >= min && value <= max && Number.isInteger((value - min) / step))
+    !(value >= min && value <= max && isWhole((value - min) / step)) ||
+    except.includes(value)
   ) {
+    const exceptions = except.length > 0 ? `, except ${except.join(", ")}` : "";
     throw new Error(
-      `The appliance takes no ${field} of ${value}, only ${min} to ${max} in steps of ${step}`,
+      `The appliance takes no ${field} of ${value}, only ${min} to ${max} in steps of ${step}${exceptions}`,
     );
   }
+}
+
+// Floating point puts (16.1 - 16) / 0.1 just above 1.
+function isWhole(value: number): boolean {
+  return Math.abs(value - Math.round(value)) < 1e-6;
 }

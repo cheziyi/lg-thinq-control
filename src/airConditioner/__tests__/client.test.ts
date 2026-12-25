@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { account, mockApi, refusal } from "../../cloud/__tests__/mocks/api.js";
+import {
+  account,
+  mockApi,
+  refusal,
+  reply,
+} from "../../cloud/__tests__/mocks/api.js";
 import type { ThinqAppliance } from "../../cloud/models/appliance.js";
 import { AirConditionerClient } from "../client.js";
 import type { AirConditionerControl } from "../models/state.js";
@@ -57,7 +62,11 @@ const profile = {
         currentTemperature: reading,
         targetTemperature: reading,
         coolTargetTemperature: writableRange(16, 30, 0.5),
-        heatTargetTemperature: writableRange(10, 28, 1),
+        heatTargetTemperature: {
+          type: "range",
+          mode: ["w"],
+          value: { w: { min: 10, max: 28, step: 1, except: [27] } },
+        },
         autoTargetTemperature: writableRange(18, 30, 1),
         unit: "C",
       },
@@ -125,18 +134,18 @@ describe("AirConditionerClient", () => {
   it("reads what a full model takes", async () => {
     mockApi({ profile });
 
-    const cool = { minInC: 16, maxInC: 30, stepInC: 0.5 };
+    const cool = { minInC: 16, maxInC: 30, stepInC: 0.5, exceptInC: [] };
     expect(await createClient().getCapabilities()).toEqual({
       powerOn: true,
       jobModes: ["cool", "heat", "auto", "airDry", "fan"],
       targetTemperatureRanges: {
         cool,
         airDry: cool,
-        heat: { minInC: 10, maxInC: 28, stepInC: 1 },
-        auto: { minInC: 18, maxInC: 30, stepInC: 1 },
+        heat: { minInC: 10, maxInC: 28, stepInC: 1, exceptInC: [27] },
+        auto: { minInC: 18, maxInC: 30, stepInC: 1, exceptInC: [] },
       },
       windStrengths: ["nature", "low", "lowMid", "high"],
-      windStepRange: { min: 1, max: 7, step: 1 },
+      windStepRange: { min: 1, max: 7, step: 1, except: [] },
       rotateUpDown: true,
       rotateLeftRight: true,
       powerSaveEnabled: true,
@@ -297,6 +306,7 @@ describe("AirConditionerClient", () => {
     [{ targetTemperatureInC: 30.5 }, "only 16 to 30 in steps of 0.5"],
     [{ targetTemperatureInC: 20.2 }, "only 16 to 30 in steps of 0.5"],
     [{ targetTemperatureInC: Number.NaN }, "only 16 to 30 in steps of 0.5"],
+    [{ jobMode: "heat", targetTemperatureInC: 27 }, "except 27"],
     [
       { jobMode: "fan", targetTemperatureInC: 20 },
       "no targetTemperatureInC in jobMode fan",
@@ -314,11 +324,14 @@ describe("AirConditionerClient", () => {
     { jobMode: "cool" },
     { windStrength: "low" },
     { windStep: 1 },
+    { powerOn: true },
     { rotateUpDown: false },
+    { rotateLeftRight: false },
+    { powerSaveEnabled: false },
     { displayLight: false },
     { targetTemperatureInC: 20 },
   ])("rejects %j for a model without the field", async (control) => {
-    const api = mockApi({ profile: plainProfile, state });
+    const api = mockApi({ profile: { property: {} }, state });
 
     await expect(createClient().setState(control)).rejects.toThrow(
       `takes no ${Object.keys(control)[0]}`,
@@ -348,6 +361,143 @@ describe("AirConditionerClient", () => {
     await client.getState();
 
     expect(api.getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the power-off after another field is refused", async () => {
+    const api = mockApi({ profile, state });
+    api.control.mockResolvedValueOnce(refusal(400, "2305", "Not in this mode"));
+
+    await expect(
+      createClient().setState({
+        powerOn: false,
+        windStep: 2,
+        displayLight: true,
+      }),
+    ).rejects.toMatchObject({ errorCode: "2305" });
+    expect(payloads(api.control)).toEqual([
+      { airFlow: { windStep: 2 } },
+      { operation: { airConOperationMode: "POWER_OFF" } },
+    ]);
+  });
+
+  it("finishes each setState before the next, also after one rejects", async () => {
+    const api = mockApi({ profile, state });
+    let jobMode = "COOL";
+    api.getState.mockImplementation(async () =>
+      reply({ airConJobMode: { currentJobMode: jobMode } }),
+    );
+    api.control.mockImplementation(async (_deviceId, payload) => {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      jobMode =
+        (payload as typeof state).airConJobMode?.currentJobMode ?? jobMode;
+      return reply({});
+    });
+    const client = createClient();
+
+    const results = await Promise.allSettled([
+      client.setState({ powerOn: true, jobMode: "heat" }),
+      client.setState({ windStep: 99 }),
+      client.setState({ targetTemperatureInC: 21 }),
+      client.setState({ powerOn: false, windStep: 2 }),
+    ]);
+
+    expect(results.map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    expect(payloads(api.control)).toEqual([
+      { operation: { airConOperationMode: "POWER_ON" } },
+      { airConJobMode: { currentJobMode: "HEAT" } },
+      { temperatureInUnits: { heatTargetTemperature: 21, unit: "C" } },
+      { airFlow: { windStep: 2 } },
+      { operation: { airConOperationMode: "POWER_OFF" } },
+    ]);
+  });
+
+  it("rejects when LG answers a command without a result", async () => {
+    mockApi({ profile, state }).control.mockResolvedValue(reply(undefined));
+
+    await expect(
+      createClient().setState({ powerOn: true }),
+    ).rejects.toMatchObject({
+      message: "LG replied without a result",
+      httpStatusCode: 502,
+    });
+  });
+
+  it.each([
+    ["no properties", {}],
+    ["a null temperature", { property: { temperatureInUnits: [null] } }],
+  ])("refuses a profile of %s, and asks for another", async (_name, broken) => {
+    const api = mockApi({ profile, state });
+    api.getProfile.mockResolvedValueOnce(reply(broken));
+    const client = createClient();
+
+    await expect(client.getCapabilities()).rejects.toMatchObject({
+      name: "ThinqError",
+      httpStatusCode: 502,
+    });
+    expect((await client.getCapabilities()).powerOn).toBe(true);
+  });
+
+  it("rejects with status 502 for a state the SDK cannot read", async () => {
+    mockApi({ profile, state: { temperatureInUnits: [null] } });
+
+    await expect(createClient().getState()).rejects.toMatchObject({
+      name: "ThinqError",
+      httpStatusCode: 502,
+    });
+  });
+
+  it("reads a null range as one the model does not take", async () => {
+    mockApi({
+      profile: {
+        property: {
+          airFlow: {
+            windStep: { ...writableRange(1, 7, 1), value: { w: null } },
+          },
+        },
+      },
+    });
+
+    expect((await createClient().getCapabilities()).windStepRange).toBeNull();
+  });
+
+  it.each([
+    ["only reports", "r", { r: ["COOL"] }],
+    ["only takes", "w", { w: ["COOL"] }],
+  ])(
+    "reads the temperatures of a job mode the model %s",
+    async (_name, mode, value) => {
+      mockApi({
+        profile: {
+          property: {
+            ...profile.property,
+            airConJobMode: {
+              currentJobMode: { type: "enum", mode: [mode], value },
+            },
+          },
+        },
+      });
+
+      expect(
+        Object.keys(
+          (await createClient().getCapabilities()).targetTemperatureRanges,
+        ),
+      ).toEqual(["cool"]);
+    },
+  );
+
+  it("takes no powerOn on a model that is only switched on", async () => {
+    mockApi({
+      profile: {
+        property: { operation: { airConOperationMode: values("POWER_ON") } },
+      },
+    });
+
+    expect((await createClient().getCapabilities()).powerOn).toBe(false);
   });
 
   it.each([

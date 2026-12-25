@@ -36,6 +36,9 @@ export const DEVICE_TYPES: Record<ApplianceType, string> = {
   wineCellar: "DEVICE_WINE_CELLAR",
 };
 
-// The SDK writes these two in place of a code LG did not send.
-export const NO_REPLY_ERROR_CODE = "Unknown Error Code";
+// The SDK writes the first pair when no reply came, the first code with another
+// message when it could not read the reply, and the last for a reply without a
+// code.
+export const NO_REPLY_ERROR_MESSAGE = "Unexpected Error";
+export const NO_LG_ERROR_CODE = "Unknown Error Code";
 export const REPLY_WITHOUT_ERROR_CODE = "unknown error code";

@@ -72,7 +72,8 @@ await client.setState({
 
 `getAppliances(account)` resolves with one `ThinqAppliance` for each appliance
 of the account, of every type: `deviceId`, `deviceType`, `modelName` and
-`alias`. `deviceType` is `null` for a type the package has no name for. Store
+`alias`. `deviceType` is `null` for a type the package has no name for, and
+`modelName` and `alias` when LG gives none. Store
 an appliance to skip the call on later runs.
 
 ### Clients
@@ -85,7 +86,7 @@ an appliance to skip the call on later runs.
 | --- | --- |
 | `getCapabilities()` | Resolves with the fields and values of `setState` this model takes. It asks LG once, and the client keeps the answer |
 | `getState()` | Asks LG for the settings and the readings. A field is `null` when the model lacks it or did not report it |
-| `setState(control)` | Changes the fields given, with one request for each |
+| `setState(control)` | Changes the fields given, with one request for each. A client finishes one call before it starts the next |
 
 LG limits how many requests an account makes, and the package asks only when
 called: choose how often to call `getState()` with that in mind.
@@ -104,6 +105,12 @@ called: choose how often to call `getState()` with that in mind.
 | `currentTemperatureInC`, `humidityInPercent`, `filterRemainInPercent` | No | A number |
 | `pm1`, `pm25`, `pm10` | No | A concentration, in a unit that is [not known](UNSUPPORTED.md#values) |
 | `totalPollutionLevel` | No | `good`, `normal`, `bad`, `veryBad` or `invalid` |
+
+A range holds the lowest and highest value, the step between values, and in
+`exceptInC` or `except` any value within it that the model does not take.
+
+A model that reports its temperatures only in LG's older form takes and reads
+[none](UNSUPPORTED.md#the-sdk).
 
 `setState({ targetTemperatureInC })` without a `jobMode` reads the state first,
 for the mode the air conditioner is in: [DESIGN.md](DESIGN.md#the-target-temperature)
@@ -124,11 +131,11 @@ says why.
 A call rejects with an `Error`, and changes nothing, for a field or a value the
 model does not take. It rejects with a `ThinqError` when a request fails:
 
-| `httpStatusCode` | Meaning |
+| Error | Meaning |
 | --- | --- |
-| 503 without an `errorCode` | No reply came within 15 seconds, or the connection failed |
-| 502 without an `errorCode` | The reply was not one the package can read |
-| Any other | LG's own status, with LG's code in `errorCode` when it gave one |
+| `ThinqConnectionError` | No reply came within 15 seconds, or the connection failed. LG may have carried out the request all the same |
+| `ThinqError` with an `errorCode` | LG refused the request, with its own status in `httpStatusCode` |
+| `ThinqError` without one | A gateway answered in LG's place, with its status in `httpStatusCode`; or the package cannot read the reply, with status 502 |
 
 | `errorCode` | Meaning |
 | --- | --- |
@@ -138,8 +145,8 @@ model does not take. It rejects with a `ThinqError` when a request fails:
 | `2304` | The appliance is off, and takes no such command until it is on |
 
 When LG refuses one field of a `setState`, the fields sent before it have been
-applied and the rest are not sent: `powerOn: true` goes first, `powerOn: false`
-last, and the others in between.
+applied and the rest are not sent, but for `powerOn: false`, which goes last
+and always goes. `powerOn: true` goes first.
 
 ## Development
 

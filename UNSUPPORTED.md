@@ -8,6 +8,7 @@ cannot name or read with certainty, until that changes.
 
 | The SDK has no way to | So |
 | --- | --- |
+| Read or set the `temperature` of an air conditioner: it uses `temperatureInUnits` alone | A model whose profile has only the first has no `targetTemperatureRanges`, and its temperatures read as `null` |
 | Read or set `windStrength` on an air conditioner that also has a `windStrengthDetail`: it uses the second alone | `windStrengths` leaves out a strength only the first has, which on some models is `auto` |
 | Read or set the `windStrength` of a dehumidifier: it uses `windStrengthLevel` alone | A model with only the first has empty `windStrengths` |
 | Set a dehumidifier's timers, or an air conditioner's `forestWind`, `airGuideWind`, `highCeilingWind`, `autoFitWind`, `concentrationWind` and `swirlWind` | No client has them |
@@ -24,5 +25,4 @@ cannot name or read with certainty, until that changes.
 | Not known | So |
 | --- | --- |
 | The unit of `pm1`, `pm25` and `pm10` | The names carry none |
-| How an air conditioner's `airCleanOperationMode` of `START` differs from `ON`, and `STOP` from `OFF` | `AirConditionerClient` neither reads nor sets it |
 | Which target temperature an air conditioner takes in `airClean`, `aroma` or `energySaving` | `setState` rejects a `targetTemperatureInC` in those modes |

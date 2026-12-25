@@ -32,8 +32,13 @@ Rejected: the cloud that the LG ThinQ app signs in to.
 - LG documents a control request as one property, or one group of them such as
   a temperature and its unit. Whether it takes several groups at once is
   [not known](UNSUPPORTED.md#requests).
-- `powerOn: true` goes first and `powerOn: false` last: LG refuses commands to
-  an appliance that is off.
+- `powerOn: true` goes first and `powerOn: false` last: LG refuses a target
+  temperature, among others, to an appliance that is off.
+- `powerOn: false` goes even when LG refused a field before it: a caller that
+  switches an appliance off wants it off above all.
+- A client finishes one `setState` before it starts the next. A caller that
+  sets a mode and a temperature in two calls at once would otherwise set the
+  temperature of the mode before.
 
 A request LG refuses leaves the earlier ones applied. `setState` checks every
 field against the profile before it sends the first, so a value the model does

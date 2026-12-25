@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { account, mockApi } from "../../cloud/__tests__/mocks/api.js";
+import { account, mockApi, refusal } from "../../cloud/__tests__/mocks/api.js";
 import type { ThinqAppliance } from "../../cloud/models/appliance.js";
 import { DehumidifierClient } from "../client.js";
 import type { DehumidifierControl } from "../models/state.js";
@@ -16,7 +16,7 @@ const values = (...names: string[]) => ({
   mode: ["r", "w"],
   value: { r: names, w: names },
 });
-const range = { min: 30, max: 70, step: 5 };
+const range = { min: 30, max: 70, step: 5, except: [60] };
 
 const profile = {
   property: {
@@ -67,8 +67,11 @@ describe("DehumidifierClient", () => {
   it("throws for an appliance of another type", () => {
     expect(
       () =>
-        new DehumidifierClient({ ...appliance, deviceType: null }, { account }),
-    ).toThrow("Basement is of type null, not dehumidifier");
+        new DehumidifierClient(
+          { ...appliance, deviceType: null, alias: null },
+          { account },
+        ),
+    ).toThrow("dehumidifier is of type null, not dehumidifier");
   });
 
   it("reads what the model takes", async () => {
@@ -81,6 +84,7 @@ describe("DehumidifierClient", () => {
         minInPercent: 30,
         maxInPercent: 70,
         stepInPercent: 5,
+        exceptInPercent: [60],
       },
       windStrengths: ["low", "high"],
     });
@@ -152,9 +156,36 @@ describe("DehumidifierClient", () => {
     ]);
   });
 
+  it("sends the power-off after another field is refused", async () => {
+    const api = mockApi({ profile });
+    api.control.mockResolvedValueOnce(refusal(400, "2305", "Not in this mode"));
+
+    await expect(
+      createClient().setState({ powerOn: false, windStrength: "low" }),
+    ).rejects.toMatchObject({ errorCode: "2305" });
+    expect(api.control).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes each setState before the next", async () => {
+    const api = mockApi({ profile });
+    const client = createClient();
+
+    await Promise.all([
+      client.setState({ powerOn: true, windStrength: "low" }),
+      client.setState({ powerOn: false }),
+    ]);
+
+    expect(api.control.mock.calls.map(([, payload]) => payload)).toEqual([
+      { operation: { dehumidifierOperationMode: "POWER_ON" } },
+      { airFlow: { windStrengthLevel: "LOW" } },
+      { operation: { dehumidifierOperationMode: "POWER_OFF" } },
+    ]);
+  });
+
   it.each<[DehumidifierControl, string]>([
     [{ targetHumidityInPercent: 999 }, "only 30 to 70 in steps of 5"],
     [{ targetHumidityInPercent: 52 }, "only 30 to 70 in steps of 5"],
+    [{ targetHumidityInPercent: 60 }, "except 60"],
     [{ jobMode: "airClean" }, "only smartHumidity, clothesDry"],
     [{ windStrength: "auto" }, "only low, high"],
   ])("rejects %j and sends nothing", async (control, message) => {

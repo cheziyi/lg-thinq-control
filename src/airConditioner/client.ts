@@ -12,6 +12,7 @@ import type {
 import { parseAirConditionerCapabilities } from "./protocol/capabilities.js";
 import {
   buildAirConditionerCommands,
+  buildAirConditionerPowerOff,
   parseAirConditionerState,
 } from "./protocol/state.js";
 
@@ -48,24 +49,32 @@ export class AirConditionerClient {
 
   /** Changes part of the state, with one request for each field: `powerOn: true`
    * first and `powerOn: false` last. When LG refuses one, those before it have
-   * been applied and those after it are not sent. It rejects with an `Error`,
-   * and changes nothing, for a field or a value `getCapabilities` says the model
-   * does not take. A `targetTemperatureInC` without a `jobMode` reads the state
-   * first: each mode has a target temperature of its own. */
-  async setState(control: AirConditionerControl): Promise<void> {
-    const device = await this.link.getDevice();
-    const capabilities = parseAirConditionerCapabilities(device);
-    checkControl(capabilities, control);
-    let jobMode = control.jobMode ?? null;
-    if (control.targetTemperatureInC !== undefined) {
-      jobMode ??= (await this.getState()).jobMode;
-      checkTargetTemperature(
-        capabilities,
-        control.targetTemperatureInC,
-        jobMode,
+   * been applied and those after it are not sent, but for `powerOn: false`,
+   * which always is. It rejects with an `Error`, and changes nothing, for a field
+   * or a value `getCapabilities` says the model does not take. A
+   * `targetTemperatureInC` without a `jobMode` reads the state first: each mode
+   * has a target temperature of its own. A call waits for the client's earlier
+   * ones to settle. */
+  setState(control: AirConditionerControl): Promise<void> {
+    return this.link.enqueue(async () => {
+      const device = await this.link.getDevice();
+      const capabilities = parseAirConditionerCapabilities(device);
+      checkControl(capabilities, control);
+      let jobMode = control.jobMode ?? null;
+      if (control.targetTemperatureInC !== undefined) {
+        jobMode ??= (await this.getState()).jobMode;
+        checkTargetTemperature(
+          capabilities,
+          control.targetTemperatureInC,
+          jobMode,
+        );
+      }
+      await this.link.send(
+        device,
+        buildAirConditionerCommands(control, jobMode),
+        buildAirConditionerPowerOff(control),
       );
-    }
-    await this.link.send(device, buildAirConditionerCommands(control, jobMode));
+    });
   }
 }
 
@@ -105,5 +114,6 @@ function checkTargetTemperature(
     min: range.minInC,
     max: range.maxInC,
     step: range.stepInC,
+    except: range.exceptInC,
   });
 }

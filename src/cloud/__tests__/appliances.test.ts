@@ -1,6 +1,8 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { ThinQApi, ThinQApiResponse } from "thinqconnect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThinqError } from "../../error.js";
+import { ThinqConnectionError, ThinqError } from "../../error.js";
 import { getAppliances } from "../appliances.js";
 import { account, refusal, reply } from "./mocks/api.js";
 
@@ -69,29 +71,80 @@ describe("getAppliances", () => {
     });
   });
 
-  it("rejects with status 503 when no reply comes", async () => {
+  it("rejects with a ThinqConnectionError when no reply comes", async () => {
     // Port 1 refuses the connection, so the SDK's own request fails.
     vi.spyOn(ThinQApi.prototype, "_getUrlFromEndpoint").mockReturnValue(
       "http://127.0.0.1:1/devices",
     );
 
-    await expect(getAppliances(account)).rejects.toMatchObject({
+    const error = await getAppliances(account).catch((reason) => reason);
+
+    expect(error).toBeInstanceOf(ThinqConnectionError);
+    expect(error).toMatchObject({
       message: "LG sent no reply",
       httpStatusCode: 503,
       errorCode: null,
     });
   });
 
-  it.each([undefined, {}, [null], [{ deviceId: "ac", deviceInfo: null }]])(
-    "rejects with status 502 for a reply of %j",
-    async (body) => {
-      mockList(reply(body));
-
-      await expect(getAppliances(account)).rejects.toMatchObject({
-        httpStatusCode: 502,
+  // Each goes through the SDK's own request, so the reply is read as it reads one.
+  it.each([
+    ["a gateway's web page", 503, "<html>", 503],
+    ["an error whose code is null", 500, '{"error":{"code":null}}', 500],
+    ["a web page with status 200", 200, "<html>", 502],
+    ["a body of null", 200, "null", 502],
+  ])(
+    "rejects with a ThinqError alone for %s",
+    async (_name, status, body, httpStatusCode) => {
+      const server = createServer((_request, response) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(body);
       });
+      await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve),
+      );
+      const { port } = server.address() as AddressInfo;
+      vi.spyOn(ThinQApi.prototype, "_getUrlFromEndpoint").mockReturnValue(
+        `http://127.0.0.1:${port}/devices`,
+      );
+
+      const error = await getAppliances(account).catch((reason) => reason);
+      server.close();
+
+      expect(error).toBeInstanceOf(ThinqError);
+      expect(error).not.toBeInstanceOf(ThinqConnectionError);
+      expect(error).toMatchObject({ httpStatusCode, errorCode: null });
     },
   );
+
+  it("rejects with status 502 for a reply that is not a list", async () => {
+    mockList(reply({}));
+
+    await expect(getAppliances(account)).rejects.toMatchObject({
+      httpStatusCode: 502,
+    });
+  });
+
+  it("lists the rest beside an appliance with parts missing", async () => {
+    mockList(
+      reply([
+        null,
+        { deviceInfo: { deviceType: "DEVICE_WASHER" } },
+        { deviceId: "bare", deviceInfo: null },
+        { deviceId: "washer", deviceInfo: { deviceType: "DEVICE_WASHER" } },
+      ]),
+    );
+
+    expect(await getAppliances(account)).toEqual([
+      { deviceId: "bare", deviceType: null, modelName: null, alias: null },
+      {
+        deviceId: "washer",
+        deviceType: "washer",
+        modelName: null,
+        alias: null,
+      },
+    ]);
+  });
 
   it("rejects for a country LG does not serve, naming those it does", async () => {
     const list = mockList(reply([]));

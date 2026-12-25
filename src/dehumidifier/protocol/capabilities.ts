@@ -27,6 +27,7 @@ export function parseDehumidifierCapabilities(
       minInPercent: range.min,
       maxInPercent: range.max,
       stepInPercent: range.step,
+      exceptInPercent: range.except,
     },
     windStrengths: parseWritableNames(
       device,

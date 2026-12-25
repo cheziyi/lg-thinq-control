@@ -4,18 +4,18 @@ export {
 } from "./airConditioner/client.js";
 export type {
   AirConditionerCapabilities,
-  TargetTemperatureRange,
-  WindStepRange,
+  AirConditionerTargetTemperatureRange,
+  AirConditionerWindStepRange,
 } from "./airConditioner/models/capabilities.js";
 export {
   AIR_CONDITIONER_JOB_MODES,
+  AIR_CONDITIONER_TOTAL_POLLUTION_LEVELS,
   AIR_CONDITIONER_WIND_STRENGTHS,
   type AirConditionerControl,
   type AirConditionerJobMode,
   type AirConditionerState,
+  type AirConditionerTotalPollutionLevel,
   type AirConditionerWindStrength,
-  TOTAL_POLLUTION_LEVELS,
-  type TotalPollutionLevel,
 } from "./airConditioner/models/state.js";
 export { getAppliances } from "./cloud/appliances.js";
 export type { ThinqAccount } from "./cloud/models/account.js";
@@ -30,7 +30,7 @@ export {
 } from "./dehumidifier/client.js";
 export type {
   DehumidifierCapabilities,
-  TargetHumidityRange,
+  DehumidifierTargetHumidityRange,
 } from "./dehumidifier/models/capabilities.js";
 export {
   DEHUMIDIFIER_JOB_MODES,
@@ -40,4 +40,4 @@ export {
   type DehumidifierState,
   type DehumidifierWindStrength,
 } from "./dehumidifier/models/state.js";
-export { ThinqError } from "./error.js";
+export { ThinqConnectionError, ThinqError } from "./error.js";
