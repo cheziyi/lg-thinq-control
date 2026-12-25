@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
-import * as lgThinqControl from "../index.js";
+import { expect, it } from "vitest";
+import * as api from "../index.js";
 
-describe("the package", () => {
-  it("exports the errors, and nothing else", () => {
-    expect(Object.keys(lgThinqControl).sort()).toEqual(["ThinqError"]);
-  });
+it("exports what a caller calls, passes or receives", () => {
+  expect(Object.keys(api).sort()).toEqual([
+    "AIR_CONDITIONER_JOB_MODES",
+    "AIR_CONDITIONER_WIND_STRENGTHS",
+    "APPLIANCE_TYPES",
+    "AirConditionerClient",
+    "DEHUMIDIFIER_JOB_MODES",
+    "DEHUMIDIFIER_WIND_STRENGTHS",
+    "DehumidifierClient",
+    "TOTAL_POLLUTION_LEVELS",
+    "ThinqError",
+    "getAppliances",
+  ]);
 });

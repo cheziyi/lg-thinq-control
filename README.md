@@ -13,8 +13,133 @@ wraps [`thinqconnect`](https://github.com/thinq-connect/jsthinqconnect), LG's
 own SDK for its ThinQ Connect API, so it signs in with a personal access token
 and never sees your LG password.
 
-**Not usable yet**: the package controls no appliance. Air conditioners and
-dehumidifiers come first.
+It controls air conditioners and dehumidifiers.
+
+**Not released yet**: it has not been tried with a real appliance.
+
+## Installation
+
+```bash
+npm install lg-thinq-control
+```
+
+It needs Node 22 or later, and its types are included.
+
+Before `1.0.0`, only a minor release (`0.1.x` to `0.2.0`) can require changes
+to your code, and the `^` range npm saves by default never crosses one.
+
+## Usage
+
+```ts
+import {
+  AirConditionerClient,
+  getAppliances,
+  type ThinqAccount,
+} from "lg-thinq-control";
+
+const account: ThinqAccount = {
+  accessToken: "<your personal access token>",
+  country: "GB",
+  clientId: "<a UUID you generated once>",
+};
+
+const appliances = await getAppliances(account);
+const appliance = appliances.find(
+  (each) => each.deviceType === "airConditioner",
+);
+if (appliance === undefined) {
+  throw new Error("The account has no air conditioner");
+}
+
+const client = new AirConditionerClient(appliance, { account });
+
+const { jobModes, targetTemperatureRanges } = await client.getCapabilities();
+const { powerOn, currentTemperatureInC } = await client.getState();
+await client.setState({
+  powerOn: true,
+  jobMode: "cool",
+  targetTemperatureInC: 24,
+});
+```
+
+### Account
+
+| Field | Holds |
+| --- | --- |
+| `accessToken` | A personal access token: log in at [connect-pat.lgthinq.com](https://connect-pat.lgthinq.com) with your LG account to create one |
+| `country` | The country of your LG account, as two capital letters |
+| `clientId` | A UUID that names this installation. Generate it once with `crypto.randomUUID()` and store it: LG may block an account that creates too many |
+
+`getAppliances(account)` resolves with one `ThinqAppliance` for each appliance
+of the account, of every type: `deviceId`, `deviceType`, `modelName` and
+`alias`. `deviceType` is `null` for a type the package has no name for. Store
+an appliance to skip the call on later runs.
+
+### Clients
+
+`AirConditionerClient` takes an appliance whose `deviceType` is
+`airConditioner`, and `DehumidifierClient` one whose `deviceType` is
+`dehumidifier`. Each throws an `Error` for any other.
+
+| Call | Does |
+| --- | --- |
+| `getCapabilities()` | Resolves with the fields and values of `setState` this model takes. It asks LG once, and the client keeps the answer |
+| `getState()` | Asks LG for the settings and the readings. A field is `null` when the model lacks it or did not report it |
+| `setState(control)` | Changes the fields given, with one request for each |
+
+LG limits how many requests an account makes, and the package asks only when
+called: choose how often to call `getState()` with that in mind.
+
+### Air conditioner
+
+| Field | `setState` | Holds |
+| --- | --- | --- |
+| `powerOn` | Yes | `true` or `false` |
+| `jobMode` | Yes | `cool`, `airDry`, `fan`, `auto`, `heat`, `airClean`, `aroma` or `energySaving`: `jobModes` lists the model's |
+| `targetTemperatureInC` | Yes | A temperature in the `targetTemperatureRanges` entry of the job mode. A mode without an entry, such as `fan`, takes none |
+| `windStrength` | Yes | From `breeze` to `power`, or `auto`: `windStrengths` lists the model's |
+| `windStep` | Yes | A number in `windStepRange` |
+| `rotateUpDown`, `rotateLeftRight` | Yes | Whether the vane swings that way |
+| `powerSaveEnabled`, `displayLight` | Yes | `true` or `false` |
+| `currentTemperatureInC`, `humidityInPercent`, `filterRemainInPercent` | No | A number |
+| `pm1`, `pm25`, `pm10` | No | A concentration, in a unit that is [not known](UNSUPPORTED.md#values) |
+| `totalPollutionLevel` | No | `good`, `normal`, `bad`, `veryBad` or `invalid` |
+
+`setState({ targetTemperatureInC })` without a `jobMode` reads the state first,
+for the mode the air conditioner is in: [DESIGN.md](DESIGN.md#the-target-temperature)
+says why.
+
+### Dehumidifier
+
+| Field | `setState` | Holds |
+| --- | --- | --- |
+| `powerOn` | Yes | `true` or `false` |
+| `jobMode` | Yes | `smartHumidity`, `rapidHumidity`, `quietHumidity`, `intensiveDry`, `clothesDry` or `airClean`: `jobModes` lists the model's, and is empty for a model that only reports its mode |
+| `targetHumidityInPercent` | Yes | A humidity in `targetHumidityRange` |
+| `windStrength` | Yes | `low`, `mid`, `high` or `auto`: `windStrengths` lists the model's |
+| `currentHumidityInPercent` | No | A number |
+
+### Errors
+
+A call rejects with an `Error`, and changes nothing, for a field or a value the
+model does not take. It rejects with a `ThinqError` when a request fails:
+
+| `httpStatusCode` | Meaning |
+| --- | --- |
+| 503 without an `errorCode` | No reply came within 15 seconds, or the connection failed |
+| 502 without an `errorCode` | The reply was not one the package can read |
+| Any other | LG's own status, with LG's code in `errorCode` when it gave one |
+
+| `errorCode` | Meaning |
+| --- | --- |
+| `1103` | LG does not accept the `accessToken` |
+| `1222` | The appliance is not connected |
+| `1306` | The account made too many requests |
+| `2304` | The appliance is off, and takes no such command until it is on |
+
+When LG refuses one field of a `setState`, the fields sent before it have been
+applied and the rest are not sent: `powerOn: true` goes first, `powerOn: false`
+last, and the others in between.
 
 ## Development
 

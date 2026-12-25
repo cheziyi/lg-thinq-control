@@ -25,6 +25,34 @@ Rejected: the cloud that the LG ThinQ app signs in to.
 - It takes the account's password and keys that LG does not publish, and LG's
   SDK warns that clients of it may stop working without notice.
 
+## One request for each field
+
+`setState` sends one request for each field of the control, in turn.
+
+- LG documents a control request as one property, or one group of them such as
+  a temperature and its unit. Whether it takes several groups at once is
+  [not known](UNSUPPORTED.md#requests).
+- `powerOn: true` goes first and `powerOn: false` last: LG refuses commands to
+  an appliance that is off.
+
+A request LG refuses leaves the earlier ones applied. `setState` checks every
+field against the profile before it sends the first, so a value the model does
+not take changes nothing.
+
+## The target temperature
+
+`targetTemperatureInC` is one field, and the air conditioner has one for each of
+cooling, heating and auto. `setState` writes the one for the `jobMode` in the
+same control, or else reads the state for the mode the air conditioner is in.
+
+Rejected: a field for each, such as `coolTargetTemperatureInC`.
+
+- LG documents a different request for each mode, so each caller would have to
+  read the mode and choose.
+
+Not built: Fahrenheit. LG reports every temperature in Celsius beside it, and a
+caller that shows Fahrenheit converts.
+
 ## The SDK's version
 
 `package.json` pins `thinqconnect` to one exact version.
